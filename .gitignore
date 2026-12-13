@@ -1,0 +1,15 @@
+# Binaries
+/bin/
+/dist/
+/timeserver-ui
+/timeserver-ui.exe
+
+# Generated / local configs
+*.local
+.env
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,31 @@
+[Unit]
+Description=NTP Time Server Status Dashboard & Prometheus Exporter
+After=network-online.target chrony.service
+Wants=network-online.target chrony.service
+
+[Service]
+Type=simple
+# Runs as _chrony so chronyc can read clients and serverstats via /run/chrony/chronyd.sock
+# without requiring root privileges.
+User=_chrony
+Group=_chrony
+EnvironmentFile=-/etc/default/timeserver-ui
+ExecStart=/usr/local/bin/timeserver-ui
+Restart=on-failure
+RestartSec=3s
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictRealtime=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time Server — NTP / NTS Status</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #182133;
+      --border: #243047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .title-group h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; margin-top: 2px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .badge.ok { border-color: rgba(34,197,94,0.45); color: #86efac; background: rgba(34,197,94,0.12); }
+    .badge.warn { border-color: rgba(234,179,8,0.45); color: #fde047; background: rgba(234,179,8,0.12); }
+    .badge.err { border-color: rgba(239,68,68,0.45); color: #fca5a5; background: rgba(239,68,68,0.12); }
+    .badge.nts { border-color: rgba(167,139,250,0.45); color: #ddd6fe; background: rgba(167,139,250,0.12); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+    .clock-banner {
+      background: linear-gradient(135deg, var(--surface) 0%, #162238 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .clock-time {
+      font-family: var(--mono);
+      font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--accent);
+    }
+    .clock-meta { color: var(--muted); font-size: 0.85rem; font-family: var(--mono); margin-top: 4px; }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover { border-color: var(--accent); background: #1e2a40; }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      border: 1px solid rgba(239,68,68,0.45);
+      background: rgba(239,68,68,0.1);
+      color: #fecaca;
+      display: none;
+    }
+    .alert.warn {
+      border-color: rgba(234,179,8,0.45);
+      background: rgba(234,179,8,0.1);
+      color: #fef08a;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .card-value { font-family: var(--mono); font-size: 1.35rem; font-weight: 700; margin-top: 6px; }
+    .card-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+    .chart-title { font-size: 0.9rem; font-weight: 600; }
+    .chart-meta { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+    .sparkline { width: 100%; height: 96px; display: block; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-header h2 { font-size: 0.98rem; font-weight: 600; }
+    .panel-header span { font-size: 0.8rem; color: var(--muted); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid rgba(36,48,71,0.6); white-space: nowrap; }
+    th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: rgba(24,33,51,0.5); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(56,189,248,0.04); }
+    .mono { font-family: var(--mono); }
+
+    .state-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .st-selected { background: rgba(34,197,94,0.18); color: #86efac; }
+    .st-combined { background: rgba(56,189,248,0.16); color: #7dd3fc; }
+    .st-unused { background: rgba(139,155,180,0.16); color: #cbd5e1; }
+    .st-bad { background: rgba(239,68,68,0.18); color: #fca5a5; }
+
+    .reach-bar {
+      width: 64px;
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 4px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .reach-fill { height: 100%; background: var(--green); }
+    .reach-fill.mid { background: var(--yellow); }
+    .reach-fill.low { background: var(--red); }
+
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      padding-top: 8px;
+    }
+    footer a { color: var(--accent); text-decoration: none; margin-right: 14px; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>NTP Time Server</h1>
+        <div class="subtitle" id="hostSubtitle">Connecting to chronyd...</div>
+      </div>
+      <div class="badges">
+        <span class="badge" id="healthBadge"><span class="dot"></span> Loading</span>
+        <span class="badge" id="stratumBadge">Stratum —</span>
+        <span class="badge nts" id="ntsBadge">NTS —</span>
+        <span class="badge" id="modeBadge" style="display:none;">MOCK MODE</span>
+      </div>
+    </header>
+
+    <div class="alert" id="errorAlert"></div>
+    <div class="alert warn" id="warnAlert"></div>
+
+    <section class="clock-banner">
+      <div>
+        <div class="clock-time" id="utcClock">--:--:-- UTC</div>
+        <div class="clock-meta" id="refMeta">Reference: — | Leap: — | Updated: —</div>
+      </div>
+      <div class="controls">
+        <button id="toggleAutoBtn">Auto-refresh: ON (5s)</button>
+        <button id="refreshBtn">Refresh Now</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-label">System Offset</div>
+        <div class="card-value" id="sysOffset">—</div>
+        <div class="card-sub" id="lastOffset">Last: —</div>
+      </div>
+      <div class="card">
+        <div class="card-label">RMS Offset</div>
+        <div class="card-value" id="rmsOffset">—</div>
+        <div class="card-sub" id="rootDelay">Root delay: —</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Root Dispersion</div>
+        <div class="card-value" id="rootDisp">—</div>
+        <div class="card-sub" id="updateInt">Interval: —</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Frequency Drift</div>
+        <div class="card-value" id="freqPPM">—</div>
+        <div class="card-sub" id="skewPPM">Skew: —</div>
+      </div>
+      <div class="card">
+        <div class="card-label">NTP Requests Served</div>
+        <div class="card-value" id="ntpPackets">—</div>
+        <div class="card-sub" id="ntpDropped">Dropped: —</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Active LAN Clients</div>
+        <div class="card-value" id="clientCount">—</div>
+        <div class="card-sub" id="ntsPkts">Auth NTP: —</div>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">System Offset History</span>
+          <span class="chart-meta" id="offsetRange">—</span>
+        </div>
+        <svg class="sparkline" id="offsetChart" viewBox="0 0 400 96" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Root Dispersion History</span>
+          <span class="chart-meta" id="dispRange">—</span>
+        </div>
+        <svg class="sparkline" id="dispChart" viewBox="0 0 400 96" preserveAspectRatio="none"></svg>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Upstream NTP / NTS Sources</h2>
+        <span id="sourcesSummary">0 sources</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>State</th>
+              <th>Source</th>
+              <th>Auth</th>
+              <th>Stratum</th>
+              <th>Poll</th>
+              <th>Reach</th>
+              <th>Last Rx</th>
+              <th>Offset</th>
+              <th>Error Margin</th>
+              <th>Std Dev</th>
+            </tr>
+          </thead>
+          <tbody id="sourcesBody">
+            <tr><td colspan="10" style="color:var(--muted)">Loading sources...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>LAN Clients</h2>
+        <span id="clientsSummary">—</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Client IP / Host</th>
+              <th>NTP Packets</th>
+              <th>Dropped</th>
+              <th>Poll Interval</th>
+              <th>Last Seen</th>
+            </tr>
+          </thead>
+          <tbody id="clientsBody">
+            <tr><td colspan="5" style="color:var(--muted)">Loading clients...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        <a href="/api/v1/status" target="_blank">JSON Status</a>
+        <a href="/api/v1/time" target="_blank">HTTP Time API</a>
+        <a href="/metrics" target="_blank">Prometheus /metrics</a>
+        <a href="/healthz" target="_blank">Healthcheck /healthz</a>
+      </div>
+      <div id="footerMeta">timeserver-ui</div>
+    </footer>
+  </div>
+
+  <script>
+    let autoRefresh = true;
+    let clockOffsetMs = 0; // server UTC - browser UTC
+
+    function fmtDurationSec(sec) {
+      if (sec === null || sec === undefined) return '—';
+      const abs = Math.abs(sec);
+      const sign = sec < 0 ? '-' : '+';
+      if (abs < 1e-6) return `${sign}${(abs * 1e9).toFixed(0)} ns`;
+      if (abs < 1e-3) return `${sign}${(abs * 1e6).toFixed(1)} µs`;
+      if (abs < 1) return `${sign}${(abs * 1e3).toFixed(2)} ms`;
+      return `${sign}${abs.toFixed(3)} s`;
+    }
+
+    function fmtAbsDurationSec(sec) {
+      if (sec === null || sec === undefined) return '—';
+      const abs = Math.abs(sec);
+      if (abs < 1e-3) return `${(abs * 1e6).toFixed(1)} µs`;
+      if (abs < 1) return `${(abs * 1e3).toFixed(2)} ms`;
+      return `${abs.toFixed(3)} s`;
+    }
+
+    function fmtAge(sec) {
+      if (sec === null || sec === undefined) return '—';
+      if (sec < 60) return `${sec}s ago`;
+      if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s ago`;
+      if (sec < 86400) return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m ago`;
+      return `${Math.floor(sec / 86400)}d ago`;
+    }
+
+    function fmtUptime(sec) {
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m ${Math.floor(sec % 60)}s`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function stateClass(state) {
+      if (state === '*') return 'st-selected';
+      if (state === '+') return 'st-combined';
+      if (state === '-') return 'st-unused';
+      return 'st-bad';
+    }
+
+    function renderSparkline(svgEl, values, color, zeroLine) {
+      if (!values || values.length < 2) {
+        svgEl.innerHTML = `<text x="50%" y="52%" text-anchor="middle" fill="#8b9bb4" font-size="12">Collecting history...</text>`;
+        return { min: 0, max: 0 };
+      }
+      const w = 400, h = 96, pad = 8;
+      let min = Math.min(...values);
+      let max = Math.max(...values);
+      if (zeroLine) {
+        min = Math.min(min, 0);
+        max = Math.max(max, 0);
+      }
+      if (max - min < 1e-9) {
+        min -= 1e-6;
+        max += 1e-6;
+      }
+      const scaleX = (i) => (i / (values.length - 1)) * w;
+      const scaleY = (v) => h - pad - ((v - min) / (max - min)) * (h - pad * 2);
+
+      const pts = values.map((v, i) => `${scaleX(i).toFixed(1)},${scaleY(v).toFixed(1)}`).join(' ');
+      const area = `0,${h} ${pts} ${w},${h}`;
+
+      let zeroSvg = '';
+      if (zeroLine && min < 0 && max > 0) {
+        const zy = scaleY(0).toFixed(1);
+        zeroSvg = `<line x1="0" y1="${zy}" x2="${w}" y2="${zy}" stroke="#243047" stroke-dasharray="4 4" stroke-width="1" />`;
+      }
+
+      svgEl.innerHTML = `
+        ${zeroSvg}
+        <polygon points="${area}" fill="${color}" fill-opacity="0.12" />
+        <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+      `;
+      return { min, max };
+    }
+
+    function updateClock() {
+      const now = new Date(Date.now() + clockOffsetMs);
+      const iso = now.toISOString();
+      const datePart = iso.slice(0, 10);
+      const timePart = iso.slice(11, 19);
+      document.getElementById('utcClock').textContent = `${datePart} ${timePart} UTC`;
+    }
+
+    async function fetchStatus() {
+      const reqStart = Date.now();
+      try {
+        const res = await fetch('/api/v1/status', { cache: 'no-store' });
+        const reqEnd = Date.now();
+        const data = await res.json();
+        const snap = data.snapshot || {};
+        const tr = snap.tracking || {};
+
+        if (snap.collected_at) {
+          const serverTime = Date.parse(snap.collected_at);
+          if (!Number.isNaN(serverTime)) {
+            const rtt = reqEnd - reqStart;
+            clockOffsetMs = (serverTime + rtt / 2) - reqEnd;
+          }
+        }
+
+        document.getElementById('hostSubtitle').textContent = `Host: ${snap.hostname || 'unknown'} • chronyd telemetry`;
+
+        const healthBadge = document.getElementById('healthBadge');
+        if (snap.healthy) {
+          healthBadge.className = 'badge ok';
+          healthBadge.innerHTML = '<span class="dot"></span> Synchronized';
+        } else {
+          healthBadge.className = 'badge err';
+          healthBadge.innerHTML = '<span class="dot"></span> Unsynchronized';
+        }
+
+        document.getElementById('stratumBadge').textContent = `Stratum ${tr.stratum ?? '—'}`;
+
+        const ntsCount = (snap.sources || []).filter(s => s.auth_mode === 'NTS').length;
+        const ntsBadge = document.getElementById('ntsBadge');
+        ntsBadge.textContent = ntsCount > 0 ? `NTS Active (${ntsCount})` : 'NTS Inactive';
+
+        const modeBadge = document.getElementById('modeBadge');
+        if (snap.mode === 'mock') {
+          modeBadge.style.display = 'inline-flex';
+          modeBadge.className = 'badge warn';
+          modeBadge.textContent = 'MOCK MODE';
+        } else {
+          modeBadge.style.display = 'none';
+        }
+
+        const errEl = document.getElementById('errorAlert');
+        if (snap.error) {
+          errEl.textContent = snap.error;
+          errEl.style.display = 'block';
+        } else {
+          errEl.style.display = 'none';
+        }
+
+        const warnEl = document.getElementById('warnAlert');
+        if (snap.warnings && snap.warnings.length > 0) {
+          warnEl.textContent = 'Notice: ' + snap.warnings.join(' | ');
+          warnEl.style.display = 'block';
+        } else {
+          warnEl.style.display = 'none';
+        }
+
+        document.getElementById('refMeta').textContent =
+          `Reference: ${tr.reference_name || tr.reference_id || '—'} • Leap: ${tr.leap_status || '—'} • Collected: ${snap.collected_at ? new Date(snap.collected_at).toLocaleTimeString() : '—'}`;
+
+        document.getElementById('sysOffset').textContent = fmtDurationSec(tr.system_time_seconds);
+        document.getElementById('lastOffset').textContent = `Last: ${fmtDurationSec(tr.last_offset_seconds)}`;
+        document.getElementById('rmsOffset').textContent = fmtAbsDurationSec(tr.rms_offset_seconds);
+        document.getElementById('rootDelay').textContent = `Root delay: ${fmtAbsDurationSec(tr.root_delay_seconds)}`;
+        document.getElementById('rootDisp').textContent = fmtAbsDurationSec(tr.root_dispersion_seconds);
+        document.getElementById('updateInt').textContent = `Poll interval: ${tr.update_interval_seconds ? tr.update_interval_seconds.toFixed(1) + 's' : '—'}`;
+        document.getElementById('freqPPM').textContent = tr.frequency_ppm !== undefined ? `${tr.frequency_ppm.toFixed(3)} ppm` : '—';
+        document.getElementById('skewPPM').textContent = `Skew: ${tr.skew_ppm !== undefined ? '±' + tr.skew_ppm.toFixed(3) + ' ppm' : '—'}`;
+
+        const ss = snap.server_stats || {};
+        if (ss.available) {
+          document.getElementById('ntpPackets').textContent = Number(ss.ntp_packets_received || 0).toLocaleString();
+          document.getElementById('ntpDropped').textContent = `Dropped: ${Number(ss.ntp_packets_dropped || 0).toLocaleString()}`;
+          document.getElementById('ntsPkts').textContent = `Auth NTP: ${Number(ss.authenticated_ntp_packets || 0).toLocaleString()}`;
+        } else {
+          document.getElementById('ntpPackets').textContent = 'N/A';
+          document.getElementById('ntpDropped').textContent = 'Needs _chrony perms';
+          document.getElementById('ntsPkts').textContent = '—';
+        }
+
+        if (snap.clients_available) {
+          document.getElementById('clientCount').textContent = (snap.clients || []).length.toLocaleString();
+        } else {
+          document.getElementById('clientCount').textContent = 'N/A';
+        }
+
+        // Sparklines
+        const hist = data.history || [];
+        const offsets = hist.map(h => h.system_offset_seconds);
+        const disps = hist.map(h => h.root_dispersion_seconds);
+        const oRange = renderSparkline(document.getElementById('offsetChart'), offsets, '#38bdf8', true);
+        const dRange = renderSparkline(document.getElementById('dispChart'), disps, '#a78bfa', false);
+        if (offsets.length >= 2) {
+          document.getElementById('offsetRange').textContent = `${fmtDurationSec(oRange.min)} to ${fmtDurationSec(oRange.max)} (${hist.length} pts)`;
+          document.getElementById('dispRange').textContent = `${fmtAbsDurationSec(dRange.min)} to ${fmtAbsDurationSec(dRange.max)}`;
+        }
+
+        // Sources table
+        const sources = snap.sources || [];
+        document.getElementById('sourcesSummary').textContent = `${sources.length} configured`;
+        const sBody = document.getElementById('sourcesBody');
+        if (sources.length === 0) {
+          sBody.innerHTML = '<tr><td colspan="10" style="color:var(--muted)">No upstream sources reported.</td></tr>';
+        } else {
+          sBody.innerHTML = sources.map(s => {
+            const reachCls = s.reach_percent >= 87 ? '' : (s.reach_percent >= 50 ? 'mid' : 'low');
+            const authBadge = s.auth_mode === 'NTS'
+              ? `<span class="badge nts" style="padding:2px 7px;font-size:0.72rem;">NTS (${s.nts_cookies} cookies)</span>`
+              : `<span style="color:var(--muted)">None</span>`;
+            return `<tr>
+              <td><span class="state-pill ${stateClass(s.state)}">${escapeHtml(s.state)} ${escapeHtml(s.state_label)}</span></td>
+              <td class="mono">${escapeHtml(s.name)}</td>
+              <td>${authBadge}</td>
+              <td class="mono">${s.stratum}</td>
+              <td class="mono">${s.poll_seconds}s</td>
+              <td class="mono">
+                <span class="reach-bar"><span class="reach-fill ${reachCls}" style="width:${s.reach_percent}%"></span></span>
+                ${String(s.reach_octal).padStart(3, '0')}
+              </td>
+              <td class="mono">${fmtAge(s.last_rx_seconds)}</td>
+              <td class="mono">${fmtDurationSec(s.adjusted_offset_seconds)}</td>
+              <td class="mono">±${fmtAbsDurationSec(s.error_margin_seconds)}</td>
+              <td class="mono">${s.std_dev_seconds ? fmtAbsDurationSec(s.std_dev_seconds) : '—'}</td>
+            </tr>`;
+          }).join('');
+        }
+
+        // Clients table
+        const clients = snap.clients || [];
+        const cBody = document.getElementById('clientsBody');
+        if (!snap.clients_available) {
+          document.getElementById('clientsSummary').textContent = 'Unavailable';
+          cBody.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">Run timeserver-ui as user _chrony (or root) to inspect chronyc clients.</td></tr>';
+        } else if (clients.length === 0) {
+          document.getElementById('clientsSummary').textContent = '0 clients';
+          cBody.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">No LAN clients have queried this server yet.</td></tr>';
+        } else {
+          document.getElementById('clientsSummary').textContent = `${clients.length} recorded`;
+          cBody.innerHTML = clients.slice(0, 50).map(c => {
+            const pollStr = c.ntp_interval >= 0 && c.ntp_interval <= 20 ? `${1 << c.ntp_interval}s` : '—';
+            return `<tr>
+              <td class="mono">${escapeHtml(c.address)}</td>
+              <td class="mono">${Number(c.ntp_packets).toLocaleString()}</td>
+              <td class="mono">${Number(c.ntp_dropped).toLocaleString()}</td>
+              <td class="mono">${pollStr}</td>
+              <td class="mono">${fmtAge(c.last_ntp_seconds)}</td>
+            </tr>`;
+          }).join('');
+        }
+
+        document.getElementById('footerMeta').textContent =
+          `timeserver-ui ${data.version || ''} • UI uptime ${fmtUptime(data.uptime_seconds || 0)}`;
+      } catch (err) {
+        const errEl = document.getElementById('errorAlert');
+        errEl.textContent = `Failed to fetch status: ${err.message}`;
+        errEl.style.display = 'block';
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', fetchStatus);
+    document.getElementById('toggleAutoBtn').addEventListener('click', (e) => {
+      autoRefresh = !autoRefresh;
+      e.target.textContent = `Auto-refresh: ${autoRefresh ? 'ON (5s)' : 'OFF'}`;
+    });
+
+    updateClock();
+    setInterval(updateClock, 250);
+    fetchStatus();
+    setInterval(() => { if (autoRefresh) fetchStatus(); }, 5000);
+  </script>
+</body>
+</html>
